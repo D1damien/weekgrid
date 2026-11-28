@@ -1,0 +1,2026 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>MY WEEK · 周承诺矩阵</title>
+
+  <!-- iOS PWA 主屏幕全屏手账配置 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="周承诺矩阵" />
+  <meta name="theme-color" content="#FAF8F5" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%235C343D'/%3E%3Crect x='24' y='28' width='132' height='124' rx='14' fill='%23FAF8F5'/%3E%3Crect x='116' y='28' width='26' height='124' fill='%23F4B8C4' opacity='0.7'/%3E%3Cline x1='24' y1='64' x2='156' y2='64' stroke='%23E5DDD5' stroke-width='2'/%3E%3Cline x1='24' y1='106' x2='156' y2='106' stroke='%23E5DDD5' stroke-width='2'/%3E%3Ctext x='42' y='52' font-family='Georgia,serif' font-size='20' font-weight='bold' fill='%235C343D'%3EW46%3C/text%3E%3Ctext x='42' y='92' font-family='sans-serif' font-size='22' fill='%232E7D4F'%3E%E2%9C%93%3C/text%3E%3Ctext x='82' y='92' font-family='sans-serif' font-size='22' fill='%232F6FB0'%3E%E2%97%90%3C/text%3E%3Ctext x='120' y='92' font-family='sans-serif' font-size='22' fill='%232F6FB0'%3E%E2%86%92%3C/text%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --paper-bg: #FAF8F5;
+      --paper-surface: #FFFFFF;
+      --ink-primary: #2D2624;
+      --ink-muted: #7C736E;
+      --line-soft: #E8E0D8;
+      --brand-maroon: #5B323C;
+      --today-tint: rgba(240, 152, 170, 0.34);
+      --today-header: #F3B3C0;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--paper-bg);
+      color: var(--ink-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif;
+      overscroll-behavior: none;
+    }
+
+    .app-shell {
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    .font-serif-journal {
+      font-family: Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", serif;
+      letter-spacing: 0.03em;
+    }
+
+    .thin-scroll::-webkit-scrollbar {
+      height: 4px;
+      width: 4px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #DCD3CB;
+      border-radius: 999px;
+    }
+
+    /* 承诺赛道低饱和度莫兰迪色 */
+    .lane-cream { background-color: #FFFFFF; }
+    .lane-rose { background-color: #F7ECEE; }
+    .lane-lavender { background-color: #EFEBF5; }
+    .lane-sage { background-color: #EDF4EE; }
+    .lane-amber { background-color: #F7F1E5; }
+
+    /* 今日整列高亮叠加层（模拟粉红手账荧光竖条） */
+    .today-col-cell {
+      position: relative;
+    }
+    .today-col-cell::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--today-tint);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .today-col-cell > * {
+      position: relative;
+      z-index: 2;
+    }
+
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 15;
+      box-shadow: 2px 0 6px -4px rgba(60, 40, 35, 0.14);
+    }
+    thead .sticky-col {
+      z-index: 25;
+    }
+
+    .sticky-head {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    /* 默认一屏 5 天（周一至周五）+ 右滑看周五至周日：左侧缩窄固定，右侧精确平分 5 天 */
+    #matrixScrollContainer {
+      --lane-col-w: clamp(64px, 17vw, 98px);
+      --day-col-w: calc((100vw - var(--lane-col-w)) / 5);
+      scroll-snap-type: x proximity;
+      scroll-padding-left: var(--lane-col-w);
+      -webkit-overflow-scrolling: touch;
+    }
+    .matrix-4plus3-table {
+      width: calc(var(--lane-col-w) + var(--day-col-w) * 7);
+      min-width: calc(var(--lane-col-w) + var(--day-col-w) * 7);
+      table-layout: fixed;
+      border-collapse: collapse;
+    }
+    .matrix-4plus3-table col.col-lane {
+      width: var(--lane-col-w);
+    }
+    .matrix-4plus3-table col.col-day {
+      width: var(--day-col-w);
+    }
+    .day-snap-start {
+      scroll-snap-align: start;
+    }
+
+    .top-safe {
+      padding-top: max(6px, var(--safe-top));
+    }
+
+    .bottom-nav-safe {
+      padding-bottom: max(6px, var(--safe-bottom));
+    }
+
+    .task-card {
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+    .task-card:active {
+      transform: scale(0.985);
+    }
+
+    .drag-over-cell {
+      outline: 2px dashed #5B323C !important;
+      outline-offset: -2px;
+      background-color: rgba(91, 50, 60, 0.07) !important;
+    }
+
+    /* 长文本在紧凑一屏模式下最多 3 行显示，点击可看全文编辑 */
+    .line-clamp-3-custom {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .line-clamp-2-custom {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.16s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="app-shell flex flex-col bg-[#FAF8F5] text-[#2D2624] select-none overflow-hidden">
+
+  <!-- 紧凑顶部主栏 -->
+  <header id="appHeader" class="top-safe shrink-0 z-30 bg-[#FAF8F5] border-b border-[#E8E0D8] px-3 sm:px-4 pb-1.5">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <!-- 左侧：周标题 + 切周 + 周锁定 -->
+      <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
+        <button id="btnPrevWeek" type="button" title="上一周" class="w-6 h-6 rounded-full flex items-center justify-center text-[#7C736E] hover:bg-[#EFE8E1] active:scale-95 transition shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+        <h1 id="weekTitle" class="font-serif-journal text-sm sm:text-base font-bold text-[#4B2630] tracking-wide whitespace-nowrap truncate">
+          W46 · NOV 9 – 15
+        </h1>
+        <button id="btnNextWeek" type="button" title="下一周" class="w-6 h-6 rounded-full flex items-center justify-center text-[#7C736E] hover:bg-[#EFE8E1] active:scale-95 transition shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <button id="btnToggleLock" type="button" title="锁定/解锁本周承诺" class="ml-0.5 px-1.5 py-0.5 rounded-full text-[11px] flex items-center gap-1 border border-transparent hover:border-[#E2D7CD] hover:bg-[#F3ECE6] transition shrink-0">
+          <span id="lockIconWrap"></span>
+          <span id="lockLabel" class="hidden sm:inline text-[10px] font-medium text-[#7C736E]">已锁定</span>
+        </button>
+      </div>
+
+      <!-- 右侧：TODAY / WEEK / DAY 切换（仅在 MY WEEK 时显示） -->
+      <div id="viewModeSwitcher" class="flex items-center gap-2.5 sm:gap-3.5 text-[10px] sm:text-[11px] font-semibold tracking-wider shrink-0">
+        <button type="button" data-view="today" class="view-tab py-0.5 border-b-2 transition">TODAY</button>
+        <button type="button" data-view="week" class="view-tab py-0.5 border-b-2 transition">WEEK</button>
+        <button type="button" data-view="day" class="view-tab py-0.5 border-b-2 transition">DAY</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 一屏自适应主内容区（占满 header 与 bottom nav 之间的全部高度） -->
+  <main id="mainContent" class="flex-1 min-h-0 w-full max-w-7xl mx-auto overflow-hidden flex flex-col">
+    <!-- 动态渲染各 Tab 视图 -->
+  </main>
+
+  <!-- 右下角深酒红悬浮快速新增按钮（紧凑尺寸） -->
+  <button id="fabAddTask" type="button" title="快速记录任务" class="fixed right-3.5 bottom-14 sm:right-6 sm:bottom-16 z-30 w-10 h-10 rounded-full bg-[#5B323C] text-[#FAF8F5] shadow-lg shadow-[#5B323C]/30 flex items-center justify-center hover:bg-[#49262E] active:scale-95 transition">
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+  </button>
+
+  <!-- 紧凑底部 5 Tab 导航栏（流式固定底部，不遮挡内容） -->
+  <nav class="bottom-nav-safe shrink-0 z-30 bg-[#FAF8F5] border-t border-[#E8E0D8]">
+    <div class="max-w-3xl mx-auto grid grid-cols-5 text-center">
+      <button type="button" data-tab="week" class="nav-tab relative pt-2 pb-1 flex flex-col items-center text-[10px] font-semibold tracking-wider transition">
+        <span class="nav-indicator absolute top-0 w-8 h-[2px] rounded-full bg-[#E38B9F] opacity-0 transition-opacity"></span>
+        <span>MY WEEK</span>
+      </button>
+      <button type="button" data-tab="calendar" class="nav-tab relative pt-2 pb-1 flex flex-col items-center text-[10px] font-semibold tracking-wider transition">
+        <span class="nav-indicator absolute top-0 w-8 h-[2px] rounded-full bg-[#E38B9F] opacity-0 transition-opacity"></span>
+        <span>CALENDAR</span>
+      </button>
+      <button type="button" data-tab="commitments" class="nav-tab relative pt-2 pb-1 flex flex-col items-center text-[10px] font-semibold tracking-wider transition">
+        <span class="nav-indicator absolute top-0 w-8 h-[2px] rounded-full bg-[#E38B9F] opacity-0 transition-opacity"></span>
+        <span>COMMITMENTS</span>
+      </button>
+      <button type="button" data-tab="review" class="nav-tab relative pt-2 pb-1 flex flex-col items-center text-[10px] font-semibold tracking-wider transition">
+        <span class="nav-indicator absolute top-0 w-8 h-[2px] rounded-full bg-[#E38B9F] opacity-0 transition-opacity"></span>
+        <span>REVIEW</span>
+      </button>
+      <button type="button" data-tab="me" class="nav-tab relative pt-2 pb-1 flex flex-col items-center text-[10px] font-semibold tracking-wider transition">
+        <span class="nav-indicator absolute top-0 w-8 h-[2px] rounded-full bg-[#E38B9F] opacity-0 transition-opacity"></span>
+        <span>ME</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 通用弹窗容器 -->
+  <div id="modalOverlay" class="hidden fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="modalSheet" class="animate-slide-up w-full sm:max-w-md bg-[#FAF8F5] rounded-t-2xl sm:rounded-2xl shadow-2xl border border-[#E8E0D8] max-h-[88dvh] overflow-y-auto">
+      <!-- 动态弹窗内容 -->
+    </div>
+  </div>
+
+  <!-- Toast 轻提示 -->
+  <div id="toast" class="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-16 z-50 px-3.5 py-1.5 rounded-full bg-[#2D2624] text-[#FAF8F5] text-xs font-medium shadow-lg opacity-0 transition-opacity duration-200 whitespace-nowrap">
+    提示
+  </div>
+
+  <!-- 隐藏的 JSON 文件导入输入框 -->
+  <input id="importJsonInput" type="file" accept="application/json,.json" class="hidden" />
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'weekgrid_commitment_matrix_v1';
+      const DRIVE_DEFAULT_CLIENT_ID = '630397135997-bmq8dektbhq4cslme6naem4jvugm282v.apps.googleusercontent.com';
+
+      const STATUS_ORDER = ['todo', 'in_progress', 'done', 'migrated', 'cancelled'];
+      const STATUS_META = {
+        todo: { symbol: '', label: '待办', textClass: 'text-[#2D2624]', pillBg: 'bg-[#EFEAE4] text-[#2D2624]' },
+        in_progress: { symbol: '◐', label: '进行中', textClass: 'text-[#2C6CB0]', pillBg: 'bg-[#E5F0FA] text-[#2C6CB0]' },
+        done: { symbol: '✓', label: '已完成', textClass: 'text-[#2E7D4F]', pillBg: 'bg-[#E4F3EA] text-[#2E7D4F]' },
+        migrated: { symbol: '→', label: '已顺延', textClass: 'text-[#2C6CB0]', pillBg: 'bg-[#E5F0FA] text-[#2C6CB0]' },
+        cancelled: { symbol: '×', label: '取消/划掉', textClass: 'text-[#C24949] line-through decoration-[#C24949]/70', pillBg: 'bg-[#FCEAEA] text-[#C24949]' }
+      };
+
+      const COLOR_META = {
+        cream: { label: '手账奶白', laneClass: 'lane-cream', headerText: 'text-[#4B2630]', dot: '#D9CFC7' },
+        rose: { label: '浅藕粉', laneClass: 'lane-rose', headerText: 'text-[#8C3D52]', dot: '#E8B8C3' },
+        lavender: { label: '浅灰紫', laneClass: 'lane-lavender', headerText: 'text-[#5A4B7C]', dot: '#C8BFE0' },
+        sage: { label: '苔藓绿', laneClass: 'lane-sage', headerText: 'text-[#396B4E]', dot: '#B6D4BE' },
+        amber: { label: '暖杏黄', laneClass: 'lane-amber', headerText: 'text-[#9A6324]', dot: '#E5CA9E' }
+      };
+
+      const TYPE_LABEL = {
+        project: '项目推进',
+        daily_habit: '每日习惯',
+        weekly_metric: '周定量目标',
+        review: '周期复盘'
+      };
+
+      const MONTH_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+      const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+      function safeReadStorage() {
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function safeWriteStorage(data) {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function parseDateStr(str) {
+        const [y, m, d] = str.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function formatDateStr(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function addDays(dateStr, delta) {
+        const d = parseDateStr(dateStr);
+        d.setDate(d.getDate() + delta);
+        return formatDateStr(d);
+      }
+
+      function getMondayOf(dateStr) {
+        const d = parseDateStr(dateStr);
+        const day = d.getDay();
+        const diff = day === 0 ? -6 : 1 - day;
+        d.setDate(d.getDate() + diff);
+        return formatDateStr(d);
+      }
+
+      function getISOWeekNumber(dateStr) {
+        const d = parseDateStr(dateStr);
+        const target = new Date(d.valueOf());
+        const dayNr = (d.getDay() + 6) % 7;
+        target.setDate(target.getDate() - dayNr + 3);
+        const firstThursday = target.valueOf();
+        target.setMonth(0, 1);
+        if (target.getDay() !== 4) {
+          target.setMonth(0, 1 + ((4 - target.getDay()) + 7) % 7);
+        }
+        return 1 + Math.ceil((firstThursday - target) / 604800000);
+      }
+
+      function getWeekIdFromMonday(mondayStr) {
+        const d = parseDateStr(mondayStr);
+        const wn = getISOWeekNumber(mondayStr);
+        return `${d.getFullYear()}-W${String(wn).padStart(2, '0')}`;
+      }
+
+      function formatWeekRangeTitle(mondayStr) {
+        const wn = getISOWeekNumber(mondayStr);
+        const start = parseDateStr(mondayStr);
+        const end = parseDateStr(addDays(mondayStr, 6));
+        const sMonth = MONTH_SHORT[start.getMonth()];
+        const eMonth = MONTH_SHORT[end.getMonth()];
+        const range = sMonth === eMonth
+          ? `${sMonth} ${start.getDate()} – ${end.getDate()}`
+          : `${sMonth} ${start.getDate()} – ${eMonth} ${end.getDate()}`;
+        return `W${wn} · ${range}`;
+      }
+
+      function formatShortMD(dateStr) {
+        const d = parseDateStr(dateStr);
+        return `${d.getMonth() + 1}/${d.getDate()}`;
+      }
+
+      function genId(prefix) {
+        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function createDefaultData() {
+        const monday = '2026-11-09';
+        const weekId = getWeekIdFromMonday(monday);
+
+        const commitments = [
+          { id: 'c_postall', title: 'POSTALL内容运营流水线', type: 'project', colorToken: 'rose', sortOrder: 0, archived: false, lanes: 3 },
+          { id: 'c_upwork', title: '外包能力内化(UPWORK)', type: 'project', colorToken: 'lavender', sortOrder: 1, archived: false, lanes: 1 },
+          { id: 'c_sport', title: '运动150MIN/周', type: 'weekly_metric', colorToken: 'sage', sortOrder: 2, archived: false, weeklyTargetValue: 150, weeklyTargetUnit: 'min', lanes: 1 },
+          { id: 'c_jp', title: '日语学习', type: 'project', colorToken: 'lavender', sortOrder: 3, archived: false, lanes: 1 },
+          { id: 'c_quant', title: '量化周度复盘', type: 'review', colorToken: 'amber', sortOrder: 4, archived: false, lanes: 1 }
+        ];
+
+        const tasks = [
+          { id: 't1', weekId, commitmentId: 'c_postall', laneIndex: 0, date: '2026-11-10', title: 'ins/pin自动发布升级，尽快跑起来', priorityTag: '', status: 'cancelled', progressNote: '', carryOverFromWeek: 'W46', rolloverCount: 1, source: 'manual' },
+          { id: 't2', weekId, commitmentId: 'c_postall', laneIndex: 0, date: '2026-11-11', title: 'ins/pin自动发布升级，尽快跑起来', priorityTag: '【3】', status: 'cancelled', progressNote: '', carryOverFromWeek: 'W46', rolloverCount: 2, source: 'manual' },
+          { id: 't3', weekId, commitmentId: 'c_postall', laneIndex: 0, date: '2026-11-12', title: 'ins/pin自动发布升级，尽快跑起来', priorityTag: '【3】', status: 'migrated', progressNote: '', carryOverFromWeek: 'W46', rolloverCount: 3, source: 'manual' },
+          { id: 't4', weekId, commitmentId: 'c_postall', laneIndex: 1, date: '2026-11-09', title: '4个流水线账号内容发布', priorityTag: '【4】', status: 'done', progressNote: '', rolloverCount: 0, source: 'agent' },
+          { id: 't5', weekId, commitmentId: 'c_postall', laneIndex: 1, date: '2026-11-10', title: '4个流水线账号内容发布', priorityTag: '', status: 'done', progressNote: '', rolloverCount: 0, source: 'agent' },
+          { id: 't6', weekId, commitmentId: 'c_postall', laneIndex: 1, date: '2026-11-11', title: '4个流水线账号内容发布', priorityTag: '', status: 'done', progressNote: '', rolloverCount: 0, source: 'agent' },
+          { id: 't7', weekId, commitmentId: 'c_postall', laneIndex: 1, date: '2026-11-12', title: '4个流水线账号内容发布', priorityTag: '', status: 'done', progressNote: '', rolloverCount: 0, source: 'agent' },
+          { id: 't8', weekId, commitmentId: 'c_postall', laneIndex: 2, date: '2026-11-09', title: '二创视频去推广内容，测试后固化到全流水线', priorityTag: '【2】', status: 'done', progressNote: '', carryOverFromWeek: 'W46', rolloverCount: 0, source: 'manual' },
+          { id: 't9', weekId, commitmentId: 'c_postall', laneIndex: 2, date: '2026-11-10', title: '攀岩赛事：抱石cut流水线+其他赛事cut', priorityTag: '', status: 'in_progress', progressNote: '继续用视频倒退cut流水线', rolloverCount: 0, source: 'manual' },
+          { id: 't10', weekId, commitmentId: 'c_postall', laneIndex: 2, date: '2026-11-11', title: '超级agent代理，win和mac开跑', priorityTag: '【4】', status: 'in_progress', progressNote: '开始在mac上推进', rolloverCount: 0, source: 'manual' },
+          { id: 't11', weekId, commitmentId: 'c_postall', laneIndex: 2, date: '2026-11-12', title: '今天继续超级agent代理机群升级', priorityTag: '', status: 'todo', progressNote: '', rolloverCount: 0, source: 'manual' },
+          { id: 't12', weekId, commitmentId: 'c_upwork', laneIndex: 0, date: '2026-11-10', title: '多agent密钥存储方案执行（共享仓库）', priorityTag: '', status: 'in_progress', progressNote: 'mac基本完成，待凌晨验证', carryOverFromWeek: 'W46', rolloverCount: 1, source: 'manual' },
+          { id: 't13', weekId, commitmentId: 'c_upwork', laneIndex: 0, date: '2026-11-11', title: 'tar engine v1+michelin升级与mcp server改造', priorityTag: '【2】', status: 'in_progress', progressNote: '开始了！明天凌晨全量加dag图', rolloverCount: 0, source: 'manual' },
+          { id: 't14', weekId, commitmentId: 'c_upwork', laneIndex: 0, date: '2026-11-12', title: '检查dag效果及现在的应用范围', priorityTag: '', status: 'todo', progressNote: '', rolloverCount: 0, source: 'manual' },
+          { id: 't15', weekId, commitmentId: 'c_sport', laneIndex: 0, date: '2026-11-09', title: '5km 慢跑', priorityTag: '', status: 'done', progressNote: '配速稳定', metricValue: 35, rolloverCount: 0, source: 'manual' },
+          { id: 't16', weekId, commitmentId: 'c_sport', laneIndex: 0, date: '2026-11-12', title: '室内抱石训练', priorityTag: '', status: 'todo', progressNote: '', metricValue: 60, rolloverCount: 0, source: 'manual' },
+          { id: 't17', weekId, commitmentId: 'c_jp', laneIndex: 0, date: '2026-11-09', title: '场景17', priorityTag: '【6】', status: 'cancelled', progressNote: '', carryOverFromWeek: 'W46', rolloverCount: 1, source: 'manual' },
+          { id: 't18', weekId, commitmentId: 'c_jp', laneIndex: 0, date: '2026-11-10', title: '场景17', priorityTag: '【6】', status: 'migrated', progressNote: '', carryOverFromWeek: 'W46', rolloverCount: 2, source: 'manual' },
+          { id: 't19', weekId, commitmentId: 'c_quant', laneIndex: 0, date: '2026-11-12', title: 'win agent步骤本地复盘核对操作命令', priorityTag: '', status: 'todo', progressNote: '', carryOverFromWeek: 'W46', rolloverCount: 1, source: 'manual' }
+        ];
+
+        const events = [
+          { id: 'e1', date: '2026-11-09', title: '周例会 / 流水线排期' },
+          { id: 'e2', date: '2026-11-11', title: 'MCP Server 灰度上线' },
+          { id: 'e3', date: '2026-11-12', title: '晚间抱石馆约练' },
+          { id: 'e4', date: '2026-11-15', title: 'W46 周日复盘结转' }
+        ];
+
+        const weeks = {
+          [weekId]: { weekId, monday, isLocked: true, reviewSummary: '' }
+        };
+
+        return {
+          commitments,
+          tasks,
+          events,
+          weeks,
+          driveConfig: {
+            clientId: '',
+            folderName: 'WeekGrid',
+            fileName: 'weekgrid-data.json',
+            lastSyncedAt: '',
+            autoSync: false
+          }
+        };
+      }
+
+      let appData = safeReadStorage() || createDefaultData();
+      let uiState = {
+        activeTab: 'week',      // week | calendar | commitments | review | me
+        viewMode: 'week',       // today | week | day
+        reviewSubTab: 'rollover', // rollover | summary（窄屏一屏切换）
+        meSubTab: 'drive',        // drive | backup（窄屏一屏切换）
+        currentMonday: '2026-11-09',
+        activeDate: '2026-11-12',
+        calendarMonth: '2026-11',
+        dragTaskId: null
+      };
+
+      function persist() {
+        if (!driveSuppressStamp) {
+          appData.updatedAt = new Date().toISOString();
+        }
+        safeWriteStorage(appData);
+        driveScheduleSync();
+      }
+
+      function ensureWeek(mondayStr) {
+        const weekId = getWeekIdFromMonday(mondayStr);
+        if (!appData.weeks[weekId]) {
+          appData.weeks[weekId] = { weekId, monday: mondayStr, isLocked: false, reviewSummary: '' };
+          appData.commitments
+            .filter(c => !c.archived && c.type === 'daily_habit' && c.habitTemplateTitle)
+            .forEach(c => {
+              const days = c.habitDaysOfWeek || [1, 2, 3, 4, 5, 6, 7];
+              days.forEach(dow => {
+                appData.tasks.push({
+                  id: genId('t'),
+                  weekId,
+                  commitmentId: c.id,
+                  laneIndex: 0,
+                  date: addDays(mondayStr, dow - 1),
+                  title: c.habitTemplateTitle,
+                  priorityTag: '',
+                  status: 'todo',
+                  progressNote: '',
+                  rolloverCount: 0,
+                  source: 'manual'
+                });
+              });
+            });
+          persist();
+        }
+        return appData.weeks[weekId];
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('opacity-0');
+        el.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('opacity-100');
+          el.classList.add('opacity-0');
+        }, 2000);
+      }
+
+      function openModal(html) {
+        document.getElementById('modalSheet').innerHTML = html;
+        document.getElementById('modalOverlay').classList.remove('hidden');
+      }
+
+      function closeModal() {
+        document.getElementById('modalOverlay').classList.add('hidden');
+      }
+
+      document.getElementById('modalOverlay').addEventListener('click', (e) => {
+        if (e.target.id === 'modalOverlay') closeModal();
+      });
+
+      function renderChrome() {
+        const week = ensureWeek(uiState.currentMonday);
+        document.getElementById('weekTitle').textContent = formatWeekRangeTitle(uiState.currentMonday);
+
+        const lockWrap = document.getElementById('lockIconWrap');
+        const lockLabel = document.getElementById('lockLabel');
+        if (week.isLocked) {
+          lockWrap.innerHTML = `<svg class="w-3.5 h-3.5 text-[#C68B2C]" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/></svg>`;
+          lockLabel.textContent = '已锁定';
+        } else {
+          lockWrap.innerHTML = `<svg class="w-3.5 h-3.5 text-[#9B918B]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>`;
+          lockLabel.textContent = '未锁定';
+        }
+
+        const switcher = document.getElementById('viewModeSwitcher');
+        switcher.style.display = uiState.activeTab === 'week' ? 'flex' : 'none';
+        document.querySelectorAll('.view-tab').forEach(btn => {
+          const isActive = btn.dataset.view === uiState.viewMode;
+          btn.classList.toggle('border-[#5B323C]', isActive);
+          btn.classList.toggle('text-[#4B2630]', isActive);
+          btn.classList.toggle('border-transparent', !isActive);
+          btn.classList.toggle('text-[#9A8F8A]', !isActive);
+        });
+
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          const isActive = btn.dataset.tab === uiState.activeTab;
+          btn.classList.toggle('text-[#4B2630]', isActive);
+          btn.classList.toggle('text-[#9A8F8A]', !isActive);
+          const ind = btn.querySelector('.nav-indicator');
+          ind.classList.toggle('opacity-100', isActive);
+          ind.classList.toggle('opacity-0', !isActive);
+        });
+
+        const fab = document.getElementById('fabAddTask');
+        fab.style.display = (uiState.activeTab === 'week' || uiState.activeTab === 'calendar') ? 'flex' : 'none';
+      }
+
+      // 紧凑任务卡片（一屏高密度）
+      function renderTaskCardHtml(task, compact = true) {
+        const meta = STATUS_META[task.status] || STATUS_META.todo;
+        const carryText = task.carryOverFromWeek ? `(${task.carryOverFromWeek}结转)` : '';
+        const priority = task.priorityTag ? `<span class="font-semibold">${escapeHtml(task.priorityTag)}</span>` : '';
+        const metricBadge = task.metricValue
+          ? `<span class="inline-block ml-0.5 px-1 rounded bg-white/80 text-[9px] font-semibold text-[#2E7D4F] border border-[#CBE0D2]">+${task.metricValue}</span>`
+          : '';
+        const agentDot = task.source === 'agent'
+          ? `<span title="Agent 自动回填" class="inline-block ml-0.5 w-1.5 h-1.5 rounded-full bg-[#3B74B8]/70 align-middle"></span>`
+          : '';
+
+        return `
+          <div
+            draggable="true"
+            data-task-id="${task.id}"
+            class="task-card rounded px-0.5 sm:px-1 py-0.5 hover:bg-black/[0.04] cursor-pointer ${compact ? 'text-[10px] sm:text-[11px] leading-[1.28]' : 'text-[11.5px] leading-[1.35]'} break-words"
+          >
+            <div class="flex items-start gap-0.5 sm:gap-1">
+              <button
+                type="button"
+                data-action="cycle-status"
+                data-task-id="${task.id}"
+                title="点击切换状态（当前：${meta.label}）"
+                class="shrink-0 w-3 h-3 sm:w-3.5 sm:h-3.5 mt-[1px] flex items-center justify-center rounded hover:bg-black/10 font-bold text-[11px] sm:text-[12px] ${meta.textClass.split(' ')[0]}"
+              >${meta.symbol || '·'}</button>
+              <div data-action="edit-task" data-task-id="${task.id}" class="flex-1 min-w-0">
+                <div class="${compact ? 'line-clamp-3-custom' : ''} ${meta.textClass}">${priority}${escapeHtml(task.title)}${carryText ? `<span class="text-[9px] sm:text-[10px] opacity-80">${escapeHtml(carryText)}</span>` : ''}${metricBadge}${agentDot}</div>
+                ${task.progressNote ? `<div class="italic text-[9.5px] sm:text-[10px] leading-[1.22] text-[#4E79A7] opacity-90 line-clamp-2-custom">${escapeHtml(task.progressNote)}</div>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function getWeeklyMetricSum(commitmentId, weekId) {
+        return appData.tasks
+          .filter(t => t.weekId === weekId && t.commitmentId === commitmentId && t.status === 'done' && t.metricValue)
+          .reduce((sum, t) => sum + Number(t.metricValue || 0), 0);
+      }
+
+      // 1. MY WEEK — 紧凑一屏二维矩阵（合并分组标题至左侧泳道列，消除 5 行冗余高度）
+      function renderWeekMatrix() {
+        const weekId = getWeekIdFromMonday(uiState.currentMonday);
+        const days = Array.from({ length: 7 }, (_, i) => addDays(uiState.currentMonday, i));
+        const activeCommitments = appData.commitments
+          .filter(c => !c.archived)
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+
+        const dayHasDone = {};
+        days.forEach(d => {
+          dayHasDone[d] = appData.tasks.some(t => t.date === d && t.status === 'done');
+        });
+
+        let rowsHtml = '';
+        activeCommitments.forEach((c, cIdx) => {
+          const color = COLOR_META[c.colorToken] || COLOR_META.cream;
+          const laneCount = Math.max(1, c.lanes || 1);
+          const metricSum = c.type === 'weekly_metric' ? getWeeklyMetricSum(c.id, weekId) : 0;
+          const metricPct = (c.type === 'weekly_metric' && c.weeklyTargetValue)
+            ? Math.min(100, Math.round((metricSum / c.weeklyTargetValue) * 100))
+            : 0;
+
+          for (let lane = 0; lane < laneCount; lane++) {
+            const isFirstLane = lane === 0;
+            const isAltShade = lane % 2 === 1 ? 'bg-[#F3E5E9]' : color.laneClass;
+            const topBorder = (isFirstLane && cIdx > 0) ? 'border-t-2 border-[#E3D9D0]' : 'border-t border-[#ECE4DC]';
+
+            rowsHtml += `
+              <tr class="${topBorder}">
+                <td class="sticky-col ${isAltShade} align-top px-1.5 py-1.5 border-r border-[#E6DDD5]">
+                  ${isFirstLane ? `
+                    <div class="flex flex-col gap-0.5">
+                      <div class="text-[10px] sm:text-[11px] font-bold leading-tight break-words ${color.headerText}">${escapeHtml(c.title)}</div>
+                      ${c.type === 'weekly_metric' && c.weeklyTargetValue ? `
+                        <div class="space-y-0.5">
+                          <div class="text-[9px] font-semibold text-[#396B4E]">${metricSum}/${c.weeklyTargetValue}${escapeHtml(c.weeklyTargetUnit || '')}</div>
+                          <div class="w-full h-1 rounded-full bg-white/90 overflow-hidden"><div class="h-full bg-[#3D7A56]" style="width:${metricPct}%"></div></div>
+                        </div>
+                      ` : ''}
+                      ${c.type === 'project' ? `
+                        <button type="button" data-action="add-lane" data-commitment-id="${c.id}" class="self-start text-[9px] text-[#9A8F8A] hover:text-[#5B323C] px-1 rounded hover:bg-black/5">+ 子行</button>
+                      ` : ''}
+                    </div>
+                  ` : `<div class="text-[9px] text-[#B3A7A0]">子行 ${lane + 1}</div>`}
+                </td>
+                ${days.map(d => {
+                  const isToday = d === uiState.activeDate;
+                  const cellTasks = appData.tasks.filter(t =>
+                    t.weekId === weekId &&
+                    t.commitmentId === c.id &&
+                    (t.laneIndex || 0) === lane &&
+                    t.date === d
+                  );
+                  return `
+                    <td
+                      data-cell="true"
+                      data-commitment-id="${c.id}"
+                      data-lane-index="${lane}"
+                      data-date="${d}"
+                      class="group relative align-top p-1 border-r border-dashed border-[#E5DDD5] ${isAltShade} ${isToday ? 'today-col-cell' : ''}"
+                    >
+                      <div class="space-y-0.5 min-h-[34px]">
+                        ${cellTasks.map(t => renderTaskCardHtml(t, true)).join('')}
+                      </div>
+                      <button
+                        type="button"
+                        data-action="quick-add-cell"
+                        data-commitment-id="${c.id}"
+                        data-lane-index="${lane}"
+                        data-date="${d}"
+                        title="在此格添加任务"
+                        class="absolute right-0.5 bottom-0.5 z-10 w-4 h-4 rounded flex items-center justify-center text-[11px] text-[#A89D96] opacity-0 group-hover:opacity-100 hover:bg-black/10 hover:text-[#5B323C] transition"
+                      >+</button>
+                    </td>
+                  `;
+                }).join('')}
+              </tr>
+            `;
+          }
+        });
+
+        return `
+          <div id="matrixScrollContainer" class="thin-scroll flex-1 min-h-0 overflow-auto bg-[#FAF8F5]">
+            <table class="matrix-4plus3-table">
+              <colgroup>
+                <col class="col-lane" />
+                ${days.map(() => `<col class="col-day" />`).join('')}
+              </colgroup>
+              <thead class="sticky-head">
+                <tr class="border-b border-[#E8E0D8] bg-[#FAF8F5]">
+                  <th class="sticky-col bg-[#FAF8F5] text-left align-middle px-2 py-1 text-[9px] font-bold tracking-wider text-[#7C736E] leading-tight border-r border-[#EAE3DC]">
+                    EVENTS
+                  </th>
+                  ${days.map(d => {
+                    const isToday = d === uiState.activeDate;
+                    const dayEvents = appData.events.filter(ev => ev.date === d);
+                    return `
+                      <td data-action="edit-events" data-date="${d}" class="align-middle px-1.5 py-1 border-r border-[#EFE9E2] cursor-pointer hover:bg-black/[0.02] ${isToday ? 'today-col-cell' : 'bg-[#FAF8F5]'}">
+                        <div class="truncate text-[10px] leading-tight">
+                          ${dayEvents.length > 0
+                            ? `<span class="text-[#4A3F3B] font-medium">${escapeHtml(dayEvents.map(e => e.title).join(' · '))}</span>`
+                            : `<span class="text-[#C7BCB4]">+ 大事记</span>`
+                          }
+                        </div>
+                      </td>
+                    `;
+                  }).join('')}
+                </tr>
+                <tr class="border-b-2 border-[#E2D8CE] bg-[#FAF8F5]">
+                  <th class="sticky-col bg-[#FAF8F5] text-left px-2 py-1 text-[9px] font-bold tracking-wider text-[#6E645F] border-r border-[#EAE3DC]">
+                    DAY
+                  </th>
+                  ${days.map((d, idx) => {
+                    const isToday = d === uiState.activeDate;
+                    return `
+                      <th data-action="set-active-date" data-date="${d}" title="设为今日/高亮列" class="${idx === 0 || idx === 2 ? 'day-snap-start ' : ''}px-1 py-1 text-center cursor-pointer border-r border-[#EFE9E2] ${isToday ? 'bg-[#F3B5C2] text-[#4B2630]' : 'bg-[#FAF8F5] text-[#4A6B57]'}">
+                        <span class="text-[10px] sm:text-[11px] whitespace-nowrap font-semibold ${isToday ? 'font-bold' : 'italic'}">${DAY_SHORT[idx]} ${formatShortMD(d)}</span>
+                        ${dayHasDone[d] ? `<span class="ml-0.5 text-[9px] text-[#3D7A56]">✓</span>` : ''}
+                      </th>
+                    `;
+                  }).join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml}
+              </tbody>
+            </table>
+          </div>
+          <!-- 超紧凑底部图例条 -->
+          <div class="shrink-0 px-3 py-1 border-t border-[#ECE4DC] bg-[#FAF8F5] flex items-center justify-between gap-2 text-[10px] text-[#8E837D]">
+            <div class="flex items-center gap-2.5 truncate">
+              <span><strong class="text-[#2E7D4F]">✓</strong>完成</span>
+              <span><strong class="text-[#2C6CB0]">◐</strong>进行</span>
+              <span><strong class="text-[#2C6CB0]">→</strong>顺延</span>
+              <span><strong class="text-[#C24949]">×</strong>取消</span>
+              <span class="hidden sm:inline">· 点空白格新增 / 点文字编辑</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" id="btnScrollFirst4" class="px-1.5 py-0.5 rounded bg-[#EFE8E1] text-[#4B2630] font-semibold hover:bg-[#E5DBD1]">周一–五</button>
+              <button type="button" id="btnScrollLast3" class="px-1.5 py-0.5 rounded bg-[#EFE8E1] text-[#4B2630] font-semibold hover:bg-[#E5DBD1]">周五–日 →</button>
+              <button type="button" id="btnScrollToday" class="text-[#5B323C] font-semibold hover:underline">高亮日(${formatShortMD(uiState.activeDate)})</button>
+            </div>
+          </div>
+        `;
+      }
+
+      // 2. TODAY / DAY 一屏紧凑聚焦视图
+      function renderSingleDayView(targetDate) {
+        const dObj = parseDateStr(targetDate);
+        const dowIdx = (dObj.getDay() + 6) % 7;
+        const dayEvents = appData.events.filter(ev => ev.date === targetDate);
+        const activeCommitments = appData.commitments
+          .filter(c => !c.archived)
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+
+        return `
+          <div class="flex-1 min-h-0 flex flex-col px-3 py-2.5 gap-2 overflow-hidden">
+            <!-- 合并当日标题 + 大事记单行条 -->
+            <div class="shrink-0 bg-[#F7E5E9] border border-[#ECCAD2] rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-white/75 text-[#8C3D52]">${uiState.viewMode === 'today' ? 'TODAY' : 'DAY'}</span>
+                <span class="font-serif-journal text-sm font-bold text-[#4B2630] whitespace-nowrap">${DAY_SHORT[dowIdx]} · ${targetDate}</span>
+                <button type="button" data-action="edit-events" data-date="${targetDate}" class="text-[11px] text-[#5B323C] bg-white/70 border border-[#E7D4D9] rounded-lg px-2 py-0.5 truncate max-w-[200px] sm:max-w-xs">
+                  ${dayEvents.length > 0 ? '📌 ' + escapeHtml(dayEvents.map(e => e.title).join(' / ')) : '+ 添加当日大事记'}
+                </button>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-action="shift-day" data-delta="-1" class="px-2 py-1 rounded-lg bg-white/85 text-[11px] font-semibold text-[#5B323C] border border-[#E7D4D9]">前一天</button>
+                <button type="button" data-action="shift-day" data-delta="1" class="px-2 py-1 rounded-lg bg-white/85 text-[11px] font-semibold text-[#5B323C] border border-[#E7D4D9]">后一天</button>
+              </div>
+            </div>
+
+            <!-- 多列自适应网格，一屏呈现全部承诺赛道 -->
+            <div class="thin-scroll flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 content-start">
+              ${activeCommitments.map(c => {
+                const color = COLOR_META[c.colorToken] || COLOR_META.cream;
+                const cTasks = appData.tasks.filter(t => t.commitmentId === c.id && t.date === targetDate);
+                return `
+                  <div class="${color.laneClass} rounded-xl border border-[#E8E0D8] p-2.5 flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-bold truncate ${color.headerText}">${escapeHtml(c.title)}</span>
+                      <button type="button" data-action="quick-add-cell" data-commitment-id="${c.id}" data-lane-index="0" data-date="${targetDate}" class="shrink-0 text-[10px] font-semibold text-[#5B323C] px-1.5 py-0.5 rounded bg-white/80 border border-[#E5DDD5]">+ 添加</button>
+                    </div>
+                    ${cTasks.length > 0
+                      ? `<div class="space-y-1">${cTasks.map(t => renderTaskCardHtml(t, false)).join('')}</div>`
+                      : `<div class="text-[11px] text-[#A99F99]">今日暂无安排</div>`
+                    }
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      // 3. CALENDAR Tab — 100% 一屏自适应月历（零上下滚动）
+      function renderCalendarTab() {
+        const [y, m] = uiState.calendarMonth.split('-').map(Number);
+        const firstDay = new Date(y, m - 1, 1);
+        const daysInMonth = new Date(y, m, 0).getDate();
+        const startOffset = (firstDay.getDay() + 6) % 7;
+
+        const cells = [];
+        for (let i = 0; i < startOffset; i++) cells.push(null);
+        for (let d = 1; d <= daysInMonth; d++) {
+          cells.push(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+        }
+        const totalRows = Math.ceil(cells.length / 7);
+        while (cells.length < totalRows * 7) cells.push(null);
+
+        return `
+          <div class="flex-1 min-h-0 flex flex-col px-3 py-2 gap-2 overflow-hidden max-w-4xl w-full mx-auto">
+            <div class="shrink-0 flex items-center justify-between">
+              <div class="flex items-baseline gap-2">
+                <h2 class="font-serif-journal text-base font-bold text-[#4B2630]">${y} 年 ${m} 月</h2>
+                <span class="text-[11px] text-[#8E837D]">点击日期跳回该周矩阵</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-action="shift-month" data-delta="-1" class="px-2.5 py-1 rounded-lg bg-white border border-[#E5DDD5] text-[11px] font-semibold text-[#5B323C]">上月</button>
+                <button type="button" data-action="shift-month" data-delta="1" class="px-2.5 py-1 rounded-lg bg-white border border-[#E5DDD5] text-[11px] font-semibold text-[#5B323C]">下月</button>
+              </div>
+            </div>
+
+            <div class="flex-1 min-h-0 bg-white rounded-2xl border border-[#E8E0D8] p-2 sm:p-3 flex flex-col overflow-hidden">
+              <div class="shrink-0 grid grid-cols-7 text-center text-[10px] font-bold text-[#8E837D] pb-1.5 border-b border-[#EFE9E2]">
+                ${DAY_SHORT.map(d => `<div>${d}</div>`).join('')}
+              </div>
+              <div class="flex-1 min-h-0 grid grid-cols-7 gap-1 pt-1.5" style="grid-template-rows: repeat(${totalRows}, minmax(0, 1fr));">
+                ${cells.map(dateStr => {
+                  if (!dateStr) return `<div class="rounded-lg bg-[#FAF8F5]/30"></div>`;
+                  const dayNum = Number(dateStr.slice(-2));
+                  const dayTasks = appData.tasks.filter(t => t.date === dateStr);
+                  const doneCount = dayTasks.filter(t => t.status === 'done').length;
+                  const inProgCount = dayTasks.filter(t => t.status === 'in_progress').length;
+                  const evCount = appData.events.filter(e => e.date === dateStr).length;
+                  const isToday = dateStr === uiState.activeDate;
+
+                  return `
+                    <button
+                      type="button"
+                      data-action="jump-date"
+                      data-date="${dateStr}"
+                      class="h-full rounded-lg p-1 sm:p-1.5 flex flex-col items-start justify-between border text-left transition overflow-hidden ${isToday ? 'bg-[#F8DCE2] border-[#E399AA]' : 'bg-[#FAF8F5]/75 border-[#EFE9E2] hover:bg-[#F3ECE6]'}"
+                    >
+                      <span class="text-[11px] font-bold leading-none ${isToday ? 'text-[#4B2630]' : 'text-[#4A413D]'}">${dayNum}</span>
+                      <div class="w-full space-y-0.5 leading-none">
+                        ${evCount > 0 ? `<div class="text-[9px] truncate text-[#8C3D52] bg-white/80 rounded px-1 py-0.5">${evCount}日程</div>` : ''}
+                        <div class="flex items-center gap-1 text-[9px]">
+                          ${doneCount > 0 ? `<span class="text-[#2E7D4F] font-bold">✓${doneCount}</span>` : ''}
+                          ${inProgCount > 0 ? `<span class="text-[#2C6CB0] font-bold">◐${inProgCount}</span>` : ''}
+                        </div>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // 4. COMMITMENTS Tab — 紧凑双列一屏管理
+      function renderCommitmentsTab() {
+        const sorted = [...appData.commitments].sort((a, b) => a.sortOrder - b.sortOrder);
+        return `
+          <div class="flex-1 min-h-0 flex flex-col px-3 py-2.5 gap-2.5 overflow-hidden max-w-4xl w-full mx-auto">
+            <div class="shrink-0 flex items-center justify-between gap-2">
+              <div>
+                <h2 class="font-serif-journal text-base font-bold text-[#4B2630]">长期承诺赛道</h2>
+                <p class="text-[11px] text-[#7C736E]">每一行代表本周核心精力流向</p>
+              </div>
+              <button type="button" data-action="open-commitment-modal" class="px-3 py-1.5 rounded-xl bg-[#5B323C] text-white text-xs font-semibold shadow-sm hover:bg-[#49262E]">+ 新建承诺</button>
+            </div>
+
+            <div class="thin-scroll flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 content-start">
+              ${sorted.map(c => {
+                const color = COLOR_META[c.colorToken] || COLOR_META.cream;
+                return `
+                  <div class="${color.laneClass} rounded-xl border border-[#E8E0D8] px-3 py-2.5 flex items-center justify-between gap-2 ${c.archived ? 'opacity-55' : ''}">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="w-2 h-2 rounded-full shrink-0" style="background:${color.dot}"></span>
+                        <span class="text-xs font-bold truncate ${color.headerText}">${escapeHtml(c.title)}</span>
+                        <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-white/80 text-[#6E645F] border border-[#E5DDD5]">${TYPE_LABEL[c.type] || c.type}</span>
+                        ${c.archived ? `<span class="text-[9px] px-1 rounded bg-[#E5DDD5] text-[#6E645F]">已归档</span>` : ''}
+                      </div>
+                      ${c.type === 'weekly_metric' && c.weeklyTargetValue ? `<div class="text-[11px] text-[#396B4E] mt-0.5">周目标：${c.weeklyTargetValue} ${escapeHtml(c.weeklyTargetUnit || '')}</div>` : ''}
+                      ${c.type === 'daily_habit' && c.habitTemplateTitle ? `<div class="text-[11px] text-[#6E645F] mt-0.5 truncate">自动铺排：${escapeHtml(c.habitTemplateTitle)}</div>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" data-action="open-commitment-modal" data-commitment-id="${c.id}" class="px-2 py-1 rounded-lg bg-white/85 border border-[#E5DDD5] text-[11px] font-medium text-[#4B2630]">编辑</button>
+                      <button type="button" data-action="toggle-archive-commitment" data-commitment-id="${c.id}" class="px-2 py-1 rounded-lg bg-white/85 border border-[#E5DDD5] text-[11px] font-medium text-[#7C736E]">${c.archived ? '恢复' : '归档'}</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      // 5. REVIEW Tab — 桌面双栏并排 / 手机内嵌双子页切换（彻底告别上下拉长）
+      function renderReviewTab() {
+        const week = ensureWeek(uiState.currentMonday);
+        const weekId = week.weekId;
+        const nextMonday = addDays(uiState.currentMonday, 7);
+        const nextWeekId = getWeekIdFromMonday(nextMonday);
+
+        const weekTasks = appData.tasks.filter(t => t.weekId === weekId);
+        const total = weekTasks.length;
+        const done = weekTasks.filter(t => t.status === 'done').length;
+        const inProg = weekTasks.filter(t => t.status === 'in_progress').length;
+        const migrated = weekTasks.filter(t => t.status === 'migrated').length;
+        const rate = total > 0 ? Math.round((done / total) * 100) : 0;
+
+        const unfinished = weekTasks.filter(t => t.status === 'todo' || t.status === 'in_progress' || t.status === 'migrated');
+        const commitmentMap = Object.fromEntries(appData.commitments.map(c => [c.id, c]));
+
+        return `
+          <div class="flex-1 min-h-0 flex flex-col px-3 py-2.5 gap-2 overflow-hidden max-w-5xl w-full mx-auto">
+            <!-- 顶部紧凑统计条 -->
+            <div class="shrink-0 bg-white rounded-xl border border-[#E8E0D8] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div class="font-serif-journal text-sm font-bold text-[#4B2630]">${formatWeekRangeTitle(uiState.currentMonday)} · 周复盘</div>
+              <div class="flex items-center gap-2 text-[11px]">
+                <span class="px-2 py-0.5 rounded-full bg-[#F7ECEE] text-[#5B323C] font-bold">完成率 ${rate}%</span>
+                <span class="text-[#2E7D4F] font-semibold">✓ ${done}</span>
+                <span class="text-[#2C6CB0] font-semibold">◐ ${inProg}</span>
+                <span class="text-[#C24949] font-semibold">→ ${migrated}</span>
+              </div>
+            </div>
+
+            <!-- 窄屏切换条（手机一屏不滚动；桌面端隐藏，直接双栏并排） -->
+            <div class="shrink-0 grid grid-cols-2 gap-1.5 md:hidden bg-[#EFE8E1] p-1 rounded-xl text-xs font-semibold">
+              <button type="button" data-action="set-review-subtab" data-subtab="rollover" class="py-1 rounded-lg transition ${uiState.reviewSubTab === 'rollover' ? 'bg-white text-[#4B2630] shadow-sm' : 'text-[#7C736E]'}">结转清单 (${unfinished.length})</button>
+              <button type="button" data-action="set-review-subtab" data-subtab="summary" class="py-1 rounded-lg transition ${uiState.reviewSubTab === 'summary' ? 'bg-white text-[#4B2630] shadow-sm' : 'text-[#7C736E]'}">本周复盘笔记</button>
+            </div>
+
+            <!-- 主双栏区域 -->
+            <div class="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-2.5 overflow-hidden">
+              <!-- 左栏：一键跨周结转 -->
+              <div class="${uiState.reviewSubTab === 'rollover' ? 'flex' : 'hidden md:flex'} flex-col min-h-0 bg-white rounded-2xl border border-[#E8E0D8] p-3 gap-2 overflow-hidden">
+                <div class="shrink-0 flex items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-xs font-bold text-[#4B2630]">一键跨周结转（→ ${nextWeekId}）</h3>
+                    <p class="text-[10px] text-[#7C736E]">勾选带入下周一并自动打结转标签</p>
+                  </div>
+                  <button type="button" id="btnRunRollover" class="shrink-0 px-3 py-1.5 rounded-xl bg-[#5B323C] text-white text-[11px] font-semibold shadow-sm hover:bg-[#49262E] disabled:opacity-40" ${unfinished.length === 0 ? 'disabled' : ''}>
+                    结转选中项
+                  </button>
+                </div>
+
+                <div class="thin-scroll flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5">
+                  ${unfinished.length > 0 ? unfinished.map(t => {
+                    const c = commitmentMap[t.commitmentId];
+                    const highWarn = (t.rolloverCount || 0) >= 2;
+                    return `
+                      <label class="flex items-start gap-2 p-2 rounded-xl bg-[#FAF8F5] border border-[#ECE4DC] cursor-pointer hover:bg-[#F5EFE9]">
+                        <input type="checkbox" class="rollover-checkbox mt-0.5 accent-[#5B323C]" value="${t.id}" checked />
+                        <div class="flex-1 min-w-0 text-[11px] leading-snug">
+                          <div class="flex items-center gap-1 flex-wrap">
+                            <span class="font-semibold text-[#2D2624]">${escapeHtml(t.priorityTag || '')}${escapeHtml(t.title)}</span>
+                            ${highWarn ? `<span class="px-1 py-0.2 rounded bg-[#FCEAEA] text-[#C24949] text-[9px] font-bold">顺延${t.rolloverCount}次</span>` : ''}
+                          </div>
+                          <div class="text-[10px] text-[#7C736E]">${c ? escapeHtml(c.title) : ''} · ${formatShortMD(t.date)}</div>
+                        </div>
+                      </label>
+                    `;
+                  }).join('') : `<div class="text-xs text-[#2E7D4F] bg-[#EDF6F0] rounded-xl p-3">本周所有承诺任务均已清空！</div>`}
+                </div>
+              </div>
+
+              <!-- 右栏：本周复盘草稿 -->
+              <div class="${uiState.reviewSubTab === 'summary' ? 'flex' : 'hidden md:flex'} flex-col min-h-0 bg-white rounded-2xl border border-[#E8E0D8] p-3 gap-2 overflow-hidden">
+                <div class="shrink-0 flex items-center justify-between gap-2">
+                  <h3 class="text-xs font-bold text-[#4B2630]">本周复盘草稿</h3>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" id="btnGenReviewDraft" class="text-[11px] font-semibold text-[#5B323C] bg-[#F7E5E9] px-2.5 py-1 rounded-lg">自动汇总</button>
+                    <button type="button" id="btnSaveReview" class="text-[11px] font-semibold bg-[#2D2624] text-white px-2.5 py-1 rounded-lg">保存</button>
+                  </div>
+                </div>
+                <textarea id="reviewSummaryInput" placeholder="记录本周做得好的地方、顺延原因与下周核心聚焦..." class="thin-scroll flex-1 min-h-0 w-full resize-none rounded-xl bg-[#FAF8F5] border border-[#E5DDD5] p-2.5 text-xs leading-relaxed text-[#2D2624] focus:outline-none focus:border-[#5B323C]">${escapeHtml(week.reviewSummary || '')}</textarea>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // 6. ME Tab — 桌面双栏 / 手机内嵌双子页切换（一屏装下所有设置）
+      function renderMeTab() {
+        const dc = driveCfg();
+        return `
+          <div class="flex-1 min-h-0 flex flex-col px-3 py-2.5 gap-2 overflow-hidden max-w-5xl w-full mx-auto">
+            <!-- 窄屏切换条 -->
+            <div class="shrink-0 grid grid-cols-2 gap-1.5 md:hidden bg-[#EFE8E1] p-1 rounded-xl text-xs font-semibold">
+              <button type="button" data-action="set-me-subtab" data-subtab="drive" class="py-1 rounded-lg transition ${uiState.meSubTab === 'drive' ? 'bg-white text-[#4B2630] shadow-sm' : 'text-[#7C736E]'}">Google Drive 同步</button>
+              <button type="button" data-action="set-me-subtab" data-subtab="backup" class="py-1 rounded-lg transition ${uiState.meSubTab === 'backup' ? 'bg-white text-[#4B2630] shadow-sm' : 'text-[#7C736E]'}">iOS 安装与备份</button>
+            </div>
+
+            <div class="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-2.5 overflow-hidden">
+              <!-- 左栏：Google Drive 5 TB 云盘同步配置 -->
+              <div class="${uiState.meSubTab === 'drive' ? 'flex' : 'hidden md:flex'} flex-col min-h-0 bg-white rounded-2xl border border-[#E8E0D8] p-3.5 gap-2.5 overflow-y-auto thin-scroll">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-bold text-[#2D2624]">Google Drive（5 TB 云盘）数据同步</div>
+                    <div class="text-[10px] text-[#7C736E]">纯前端直连你的云盘，零服务器费用</div>
+                  </div>
+                  <span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${dc.clientId ? 'bg-[#E4F3EA] text-[#2E7D4F]' : 'bg-[#F3ECE6] text-[#7C736E]'}">
+                    ${dc.clientId ? '已配置' : '待配置'}
+                  </span>
+                </div>
+
+                <div class="space-y-2 text-xs">
+                  <div>
+                    <label class="block text-[10px] font-semibold text-[#6E645F] mb-0.5">Google OAuth Client ID（Web 应用）</label>
+                    <input id="driveClientId" type="text" value="${escapeHtml(dc.clientId)}" placeholder="1234567890-xxxx.apps.googleusercontent.com" class="w-full rounded-xl bg-[#FAF8F5] border border-[#E5DDD5] px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#5B323C]" />
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <label class="block text-[10px] font-semibold text-[#6E645F] mb-0.5">云盘文件夹</label>
+                      <input id="driveFolderName" type="text" value="${escapeHtml(dc.folderName || 'WeekGrid')}" class="w-full rounded-xl bg-[#FAF8F5] border border-[#E5DDD5] px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#5B323C]" />
+                    </div>
+                    <div>
+                      <label class="block text-[10px] font-semibold text-[#6E645F] mb-0.5">同步文件名</label>
+                      <input id="driveFileName" type="text" value="${escapeHtml(dc.fileName || 'weekgrid-data.json')}" class="w-full rounded-xl bg-[#FAF8F5] border border-[#E5DDD5] px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#5B323C]" />
+                    </div>
+                  </div>
+                  <label class="flex items-center gap-2 text-[11px] text-[#4A413D]">
+                    <input id="driveAutoSync" type="checkbox" class="accent-[#5B323C]" ${dc.autoSync ? 'checked' : ''} />
+                    <span>部署到个人域名后，修改自动同步到 Google Drive</span>
+                  </label>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="btnSaveDriveConfig" class="px-3 py-1.5 rounded-xl bg-[#5B323C] text-white text-xs font-semibold">保存配置</button>
+                  <button type="button" id="btnTriggerDriveSync" class="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#DFD5CC] text-[#4B2630] text-xs font-semibold">立即同步到云盘</button>
+                </div>
+                <div id="driveSyncStatus" class="text-[10px] text-[#7C736E]">${dc.lastSyncedAt ? '上次同步：' + escapeHtml(String(dc.lastSyncedAt).replace('T', ' ').slice(0, 19)) : '尚未同步过'}</div>
+                <p class="text-[10px] text-[#8E837D] leading-relaxed">
+                  同步逻辑：改动后自动把数据存到云盘的 ${escapeHtml(dc.folderName || 'WeekGrid')} 文件夹；每次同步前先比对云端时间，云端更新时自动拉取云端版本，不会互相覆盖。仅申请 drive.file 权限，只能访问本应用创建的文件。
+                </p>
+              </div>
+
+              <!-- 右栏：iOS 主屏幕安装 + 本地 JSON 备份 -->
+              <div class="${uiState.meSubTab === 'backup' ? 'flex' : 'hidden md:flex'} flex-col min-h-0 gap-2.5 overflow-y-auto thin-scroll">
+                <div class="bg-[#F7ECEE] rounded-2xl border border-[#EBD4DA] p-3.5 space-y-1.5">
+                  <div class="text-xs font-bold text-[#5B323C]">添加到 iPhone 主屏幕（零成本 App 手感）</div>
+                  <ol class="text-[11px] text-[#4A3B3F] space-y-1 list-decimal list-inside leading-snug">
+                    <li>把 <code>index.html</code> 放到 GitHub Pages / Cloudflare Pages 免费层。</li>
+                    <li>用 iPhone 自带 <strong>Safari</strong> 打开专属 HTTPS 网址。</li>
+                    <li>点底部 <strong>分享 → 添加到主屏幕</strong>，即可全屏无地址栏打开。</li>
+                  </ol>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-[#E8E0D8] p-3.5 space-y-2.5">
+                  <div class="text-xs font-bold text-[#2D2624]">本地 JSON 备份与恢复</div>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" id="btnExportJson" class="px-3 py-1.5 rounded-xl bg-[#2D2624] text-white text-xs font-semibold">导出 JSON</button>
+                    <button type="button" id="btnImportJson" class="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#DFD5CC] text-[#2D2624] text-xs font-semibold">导入恢复</button>
+                    <button type="button" id="btnResetDemo" class="px-3 py-1.5 rounded-xl bg-[#FCEAEA] text-[#C24949] text-xs font-semibold">重置演示数据</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function render() {
+        renderChrome();
+        const main = document.getElementById('mainContent');
+
+        if (uiState.activeTab === 'week') {
+          main.innerHTML = uiState.viewMode === 'week' ? renderWeekMatrix() : renderSingleDayView(uiState.activeDate);
+        } else if (uiState.activeTab === 'calendar') {
+          main.innerHTML = renderCalendarTab();
+        } else if (uiState.activeTab === 'commitments') {
+          main.innerHTML = renderCommitmentsTab();
+        } else if (uiState.activeTab === 'review') {
+          main.innerHTML = renderReviewTab();
+        } else if (uiState.activeTab === 'me') {
+          main.innerHTML = renderMeTab();
+        }
+
+        bindDynamicEvents();
+      }
+
+      function openTaskModal({ taskId = null, commitmentId = null, laneIndex = 0, date = null }) {
+        const isEdit = Boolean(taskId);
+        const existing = isEdit ? appData.tasks.find(t => t.id === taskId) : null;
+        const activeCommitments = appData.commitments.filter(c => !c.archived);
+        const selCommitmentId = existing ? existing.commitmentId : (commitmentId || (activeCommitments[0] && activeCommitments[0].id));
+        const selDate = existing ? existing.date : (date || uiState.activeDate);
+        const selStatus = existing ? existing.status : 'todo';
+        const selCommitment = appData.commitments.find(c => c.id === selCommitmentId);
+        const isMetric = selCommitment && selCommitment.type === 'weekly_metric';
+
+        openModal(`
+          <div class="p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-serif-journal text-sm font-bold text-[#4B2630]">${isEdit ? '编辑承诺任务' : '记录新任务'}</h3>
+              <button type="button" id="mClose" class="text-[#8E837D] hover:text-[#2D2624] text-lg leading-none px-2">×</button>
+            </div>
+
+            <div class="grid grid-cols-5 gap-1">
+              ${STATUS_ORDER.map(st => {
+                const m = STATUS_META[st];
+                const active = st === selStatus;
+                return `
+                  <button type="button" data-pick-status="${st}" class="status-pick-btn py-1 px-1 rounded-xl text-[10px] font-semibold border transition ${active ? 'border-[#5B323C] ring-1 ring-[#5B323C] ' + m.pillBg : 'border-[#E6DDD5] bg-white text-[#6E645F]'}">
+                    <div>${m.symbol || '○'}</div>
+                    <div>${m.label}</div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+            <input type="hidden" id="mStatus" value="${selStatus}" />
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">所属承诺</label>
+                <select id="mCommitment" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2 py-1.5 text-xs focus:outline-none focus:border-[#5B323C]">
+                  ${activeCommitments.map(c => `<option value="${c.id}" ${c.id === selCommitmentId ? 'selected' : ''}>${escapeHtml(c.title)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">日期</label>
+                <input id="mDate" type="date" value="${selDate}" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2 py-1.5 text-xs focus:outline-none focus:border-[#5B323C]" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2">
+              <div class="col-span-1">
+                <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">编号</label>
+                <input id="mPriority" type="text" value="${escapeHtml(existing ? existing.priorityTag : '')}" placeholder="【3】" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2 py-1.5 text-xs focus:outline-none focus:border-[#5B323C]" />
+              </div>
+              <div class="col-span-3">
+                <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">任务内容</label>
+                <input id="mTitle" type="text" value="${escapeHtml(existing ? existing.title : '')}" placeholder="写下具体要推进的事项..." class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#5B323C]" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">斜体微复盘 / 进展备注</label>
+              <textarea id="mNote" rows="2" placeholder="例如：开始在 mac 上推进..." class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2.5 py-1.5 text-xs italic text-[#4E79A7] focus:outline-none focus:border-[#5B323C]">${escapeHtml(existing ? existing.progressNote : '')}</textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">定量数值${isMetric && selCommitment.weeklyTargetUnit ? ` (${escapeHtml(selCommitment.weeklyTargetUnit)})` : ''}</label>
+                <input id="mMetric" type="number" min="0" step="any" value="${existing && existing.metricValue ? existing.metricValue : ''}" placeholder="如 45" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2 py-1.5 text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">结转来源周</label>
+                <input id="mCarry" type="text" value="${escapeHtml(existing ? (existing.carryOverFromWeek || '') : '')}" placeholder="如 W46" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2 py-1.5 text-xs" />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#ECE4DC]">
+              <div class="flex items-center gap-1.5">
+                ${isEdit ? `
+                  <button type="button" id="mMigrateTomorrow" class="px-2.5 py-1.5 rounded-xl bg-[#E5F0FA] text-[#2C6CB0] text-xs font-semibold">→ 顺延明天</button>
+                  <button type="button" id="mDelete" class="px-2.5 py-1.5 rounded-xl bg-[#FCEAEA] text-[#C24949] text-xs font-semibold">删除</button>
+                ` : ''}
+              </div>
+              <button type="button" id="mSave" class="ml-auto px-4 py-1.5 rounded-xl bg-[#5B323C] text-white text-xs font-semibold">保存</button>
+            </div>
+          </div>
+        `);
+
+        document.getElementById('mClose').addEventListener('click', closeModal);
+
+        document.querySelectorAll('.status-pick-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const st = btn.dataset.pickStatus;
+            document.getElementById('mStatus').value = st;
+            document.querySelectorAll('.status-pick-btn').forEach(b => {
+              const s = b.dataset.pickStatus;
+              const active = s === st;
+              b.className = `status-pick-btn py-1 px-1 rounded-xl text-[10px] font-semibold border transition ${active ? 'border-[#5B323C] ring-1 ring-[#5B323C] ' + STATUS_META[s].pillBg : 'border-[#E6DDD5] bg-white text-[#6E645F]'}`;
+            });
+          });
+        });
+
+        document.getElementById('mSave').addEventListener('click', () => {
+          const title = document.getElementById('mTitle').value.trim();
+          if (!title) {
+            showToast('请先填写任务内容');
+            return;
+          }
+          const newDate = document.getElementById('mDate').value || selDate;
+          const newMonday = getMondayOf(newDate);
+          const newWeekId = getWeekIdFromMonday(newMonday);
+          ensureWeek(newMonday);
+
+          const metricRaw = document.getElementById('mMetric').value.trim();
+          const payload = {
+            weekId: newWeekId,
+            commitmentId: document.getElementById('mCommitment').value,
+            laneIndex: existing ? (existing.laneIndex || 0) : laneIndex,
+            date: newDate,
+            title,
+            priorityTag: document.getElementById('mPriority').value.trim(),
+            status: document.getElementById('mStatus').value,
+            progressNote: document.getElementById('mNote').value.trim(),
+            metricValue: metricRaw ? Number(metricRaw) : undefined,
+            carryOverFromWeek: document.getElementById('mCarry').value.trim() || undefined
+          };
+
+          if (isEdit && existing) {
+            Object.assign(existing, payload);
+            showToast('已更新任务');
+          } else {
+            appData.tasks.push({ id: genId('t'), rolloverCount: 0, source: 'manual', ...payload });
+            showToast('已添加任务');
+          }
+          persist();
+          closeModal();
+          render();
+        });
+
+        if (isEdit && existing) {
+          document.getElementById('mMigrateTomorrow').addEventListener('click', () => {
+            migrateTaskToDate(existing.id, addDays(existing.date, 1));
+            closeModal();
+          });
+
+          document.getElementById('mDelete').addEventListener('click', () => {
+            const week = ensureWeek(getMondayOf(existing.date));
+            if (week.isLocked) {
+              openConfirmModal(
+                '本周计划已锁定 🔒',
+                '为了守住周承诺，建议改为“× 取消/划掉”保留真实痕迹。确定要彻底删除这条任务吗？',
+                () => {
+                  appData.tasks = appData.tasks.filter(t => t.id !== existing.id);
+                  persist();
+                  showToast('已删除任务');
+                  render();
+                }
+              );
+            } else {
+              appData.tasks = appData.tasks.filter(t => t.id !== existing.id);
+              persist();
+              closeModal();
+              showToast('已删除任务');
+              render();
+            }
+          });
+        }
+      }
+
+      function openConfirmModal(title, message, onConfirm) {
+        openModal(`
+          <div class="p-4 space-y-3">
+            <h3 class="font-serif-journal text-sm font-bold text-[#4B2630]">${escapeHtml(title)}</h3>
+            <p class="text-xs text-[#5E544F] leading-relaxed">${escapeHtml(message)}</p>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" id="cCancel" class="px-3.5 py-1.5 rounded-xl bg-[#EFEAE4] text-[#4A413D] text-xs font-semibold">取消</button>
+              <button type="button" id="cOk" class="px-3.5 py-1.5 rounded-xl bg-[#C24949] text-white text-xs font-semibold">确认执行</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('cCancel').addEventListener('click', closeModal);
+        document.getElementById('cOk').addEventListener('click', () => {
+          closeModal();
+          onConfirm();
+        });
+      }
+
+      function migrateTaskToDate(taskId, targetDate, targetCommitmentId, targetLaneIndex) {
+        const src = appData.tasks.find(t => t.id === taskId);
+        if (!src) return;
+        if (src.date === targetDate && (!targetCommitmentId || targetCommitmentId === src.commitmentId)) return;
+
+        src.status = 'migrated';
+        const targetMonday = getMondayOf(targetDate);
+        const targetWeekId = getWeekIdFromMonday(targetMonday);
+        ensureWeek(targetMonday);
+
+        const srcWeekShort = `W${getISOWeekNumber(src.date)}`;
+        appData.tasks.push({
+          id: genId('t'),
+          weekId: targetWeekId,
+          commitmentId: targetCommitmentId || src.commitmentId,
+          laneIndex: typeof targetLaneIndex === 'number' ? targetLaneIndex : (src.laneIndex || 0),
+          date: targetDate,
+          title: src.title,
+          priorityTag: src.priorityTag || '',
+          status: 'todo',
+          progressNote: src.progressNote || '',
+          metricValue: src.metricValue,
+          carryOverFromWeek: src.carryOverFromWeek || (targetWeekId !== src.weekId ? srcWeekShort : undefined),
+          rolloverCount: (src.rolloverCount || 0) + 1,
+          source: 'manual'
+        });
+
+        persist();
+        showToast(`已顺延至 ${formatShortMD(targetDate)}（→）`);
+        render();
+      }
+
+      function openEventsModal(dateStr) {
+        const dayEvents = appData.events.filter(e => e.date === dateStr);
+        openModal(`
+          <div class="p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-serif-journal text-sm font-bold text-[#4B2630]">${dateStr} · 大事记</h3>
+              <button type="button" id="evClose" class="text-[#8E837D] text-lg px-2">×</button>
+            </div>
+            <div id="evList" class="space-y-1.5">
+              ${dayEvents.length > 0 ? dayEvents.map(ev => `
+                <div class="flex items-center justify-between gap-2 bg-white border border-[#E8E0D8] rounded-xl px-3 py-1.5 text-xs">
+                  <span>${escapeHtml(ev.title)}</span>
+                  <button type="button" data-del-ev="${ev.id}" class="text-[#C24949] text-[11px] font-semibold">删除</button>
+                </div>
+              `).join('') : `<div class="text-xs text-[#9B918B]">当日暂无大事记</div>`}
+            </div>
+            <div class="flex gap-2">
+              <input id="evNewTitle" type="text" placeholder="输入日程或重要节点..." class="flex-1 rounded-xl bg-white border border-[#E5DDD5] px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#5B323C]" />
+              <button type="button" id="evAddBtn" class="px-3.5 py-1.5 rounded-xl bg-[#5B323C] text-white text-xs font-semibold">添加</button>
+            </div>
+          </div>
+        `);
+
+        document.getElementById('evClose').addEventListener('click', closeModal);
+        document.querySelectorAll('[data-del-ev]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            appData.events = appData.events.filter(e => e.id !== btn.dataset.delEv);
+            persist();
+            openEventsModal(dateStr);
+            render();
+          });
+        });
+        document.getElementById('evAddBtn').addEventListener('click', () => {
+          const title = document.getElementById('evNewTitle').value.trim();
+          if (!title) return;
+          appData.events.push({ id: genId('e'), date: dateStr, title });
+          persist();
+          openEventsModal(dateStr);
+          render();
+        });
+      }
+
+      function openCommitmentModal(commitmentId = null) {
+        const existing = commitmentId ? appData.commitments.find(c => c.id === commitmentId) : null;
+        openModal(`
+          <div class="p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-serif-journal text-sm font-bold text-[#4B2630]">${existing ? '编辑承诺赛道' : '新建承诺赛道'}</h3>
+              <button type="button" id="cmClose" class="text-[#8E837D] text-lg px-2">×</button>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div>
+                <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">承诺名称</label>
+                <input id="cmTitle" type="text" value="${escapeHtml(existing ? existing.title : '')}" placeholder="例如：每周阅读 3 小时 / 产品研发" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#5B323C]" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">赛道类型</label>
+                  <select id="cmType" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2 py-1.5 text-xs">
+                    ${Object.entries(TYPE_LABEL).map(([k, v]) => `<option value="${k}" ${existing && existing.type === k ? 'selected' : ''}>${v}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">手账配色</label>
+                  <select id="cmColor" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2 py-1.5 text-xs">
+                    ${Object.entries(COLOR_META).map(([k, v]) => `<option value="${k}" ${existing && existing.colorToken === k ? 'selected' : ''}>${v.label}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">周定量目标值</label>
+                  <input id="cmTargetVal" type="number" min="0" value="${existing && existing.weeklyTargetValue ? existing.weeklyTargetValue : ''}" placeholder="如 150" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">单位</label>
+                  <input id="cmTargetUnit" type="text" value="${escapeHtml(existing ? (existing.weeklyTargetUnit || '') : '')}" placeholder="min / km" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2 py-1.5 text-xs" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-[#7C736E] mb-0.5">每日习惯默认任务名</label>
+                <input id="cmHabitTitle" type="text" value="${escapeHtml(existing ? (existing.habitTemplateTitle || '') : '')}" placeholder="如：4个流水线账号内容发布" class="w-full rounded-xl bg-white border border-[#E5DDD5] px-2.5 py-1.5 text-xs" />
+              </div>
+            </div>
+            <div class="flex justify-end pt-1 border-t border-[#ECE4DC]">
+              <button type="button" id="cmSave" class="px-4 py-1.5 rounded-xl bg-[#5B323C] text-white text-xs font-semibold">保存承诺</button>
+            </div>
+          </div>
+        `);
+
+        document.getElementById('cmClose').addEventListener('click', closeModal);
+        document.getElementById('cmSave').addEventListener('click', () => {
+          const title = document.getElementById('cmTitle').value.trim();
+          if (!title) {
+            showToast('请填写承诺名称');
+            return;
+          }
+          const payload = {
+            title,
+            type: document.getElementById('cmType').value,
+            colorToken: document.getElementById('cmColor').value,
+            weeklyTargetValue: Number(document.getElementById('cmTargetVal').value) || undefined,
+            weeklyTargetUnit: document.getElementById('cmTargetUnit').value.trim() || undefined,
+            habitTemplateTitle: document.getElementById('cmHabitTitle').value.trim() || undefined
+          };
+          if (existing) {
+            Object.assign(existing, payload);
+            showToast('已更新承诺赛道');
+          } else {
+            appData.commitments.push({ id: genId('c'), sortOrder: appData.commitments.length, archived: false, lanes: 1, ...payload });
+            showToast('已新建承诺赛道');
+          }
+          persist();
+          closeModal();
+          render();
+        });
+      }
+
+      function bindDynamicEvents() {
+        const main = document.getElementById('mainContent');
+
+        main.querySelectorAll('[data-action="cycle-status"]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const task = appData.tasks.find(t => t.id === btn.dataset.taskId);
+            if (!task) return;
+            const idx = STATUS_ORDER.indexOf(task.status);
+            task.status = STATUS_ORDER[(idx + 1) % STATUS_ORDER.length];
+            persist();
+            showToast(`状态：${STATUS_META[task.status].label}`);
+            render();
+          });
+        });
+
+        main.querySelectorAll('[data-action="edit-task"]').forEach(el => {
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openTaskModal({ taskId: el.dataset.taskId });
+          });
+        });
+
+        // 点击单元格空白处也能直接快速新增，省去常驻“+添加”行
+        main.querySelectorAll('td[data-cell="true"]').forEach(cell => {
+          cell.addEventListener('click', (e) => {
+            if (e.target.closest('.task-card') || e.target.closest('button')) return;
+            openTaskModal({
+              commitmentId: cell.dataset.commitmentId,
+              laneIndex: Number(cell.dataset.laneIndex || 0),
+              date: cell.dataset.date
+            });
+          });
+        });
+
+        main.querySelectorAll('[data-action="quick-add-cell"]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openTaskModal({
+              commitmentId: btn.dataset.commitmentId,
+              laneIndex: Number(btn.dataset.laneIndex || 0),
+              date: btn.dataset.date
+            });
+          });
+        });
+
+        main.querySelectorAll('[data-action="add-lane"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const c = appData.commitments.find(item => item.id === btn.dataset.commitmentId);
+            if (!c) return;
+            c.lanes = (c.lanes || 1) + 1;
+            persist();
+            showToast(`已为「${c.title}」增加子行`);
+            render();
+          });
+        });
+
+        main.querySelectorAll('[data-action="edit-events"]').forEach(el => {
+          el.addEventListener('click', () => openEventsModal(el.dataset.date));
+        });
+
+        main.querySelectorAll('[data-action="set-active-date"]').forEach(el => {
+          el.addEventListener('click', () => {
+            uiState.activeDate = el.dataset.date;
+            showToast(`高亮日：${formatShortMD(uiState.activeDate)}`);
+            render();
+          });
+        });
+
+        function syncMatrixColumnWidths() {
+          const container = document.getElementById('matrixScrollContainer');
+          if (!container) return;
+          const cw = container.clientWidth;
+          if (!cw) return;
+          // 左侧固定列缩窄（手机约 64~72px，大屏最多 98px），右侧精确平分 5 天（周一至周五）
+          const laneW = Math.round(Math.max(64, Math.min(98, cw * 0.165)));
+          const dayW = (cw - laneW) / 5;
+          container.style.setProperty('--lane-col-w', `${laneW}px`);
+          container.style.setProperty('--day-col-w', `${dayW}px`);
+        }
+        syncMatrixColumnWidths();
+        window._syncMatrixColumnWidths = syncMatrixColumnWidths;
+
+        const btnScrollFirst4 = document.getElementById('btnScrollFirst4');
+        if (btnScrollFirst4) {
+          btnScrollFirst4.addEventListener('click', () => {
+            const container = document.getElementById('matrixScrollContainer');
+            if (container) container.scrollTo({ left: 0, behavior: 'smooth' });
+          });
+        }
+
+        const btnScrollLast3 = document.getElementById('btnScrollLast3');
+        if (btnScrollLast3) {
+          btnScrollLast3.addEventListener('click', () => {
+            const container = document.getElementById('matrixScrollContainer');
+            if (container) container.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
+          });
+        }
+
+        const btnScrollToday = document.getElementById('btnScrollToday');
+        if (btnScrollToday) {
+          btnScrollToday.addEventListener('click', () => {
+            const container = document.getElementById('matrixScrollContainer');
+            const todayHeader = container && container.querySelector(`[data-action="set-active-date"][data-date="${uiState.activeDate}"]`);
+            if (container && todayHeader) {
+              const laneW = parseFloat(getComputedStyle(container).getPropertyValue('--lane-col-w')) || 76;
+              container.scrollTo({ left: Math.max(0, todayHeader.offsetLeft - laneW), behavior: 'smooth' });
+            }
+          });
+        }
+
+        main.querySelectorAll('.task-card[draggable="true"]').forEach(card => {
+          card.addEventListener('dragstart', (e) => {
+            uiState.dragTaskId = card.dataset.taskId;
+            e.dataTransfer.effectAllowed = 'move';
+          });
+        });
+
+        main.querySelectorAll('td[data-cell="true"]').forEach(cell => {
+          cell.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            cell.classList.add('drag-over-cell');
+          });
+          cell.addEventListener('dragleave', () => cell.classList.remove('drag-over-cell'));
+          cell.addEventListener('drop', (e) => {
+            e.preventDefault();
+            cell.classList.remove('drag-over-cell');
+            if (!uiState.dragTaskId) return;
+            migrateTaskToDate(uiState.dragTaskId, cell.dataset.date, cell.dataset.commitmentId, Number(cell.dataset.laneIndex || 0));
+            uiState.dragTaskId = null;
+          });
+        });
+
+        main.querySelectorAll('[data-action="shift-day"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            uiState.activeDate = addDays(uiState.activeDate, Number(btn.dataset.delta));
+            uiState.currentMonday = getMondayOf(uiState.activeDate);
+            render();
+          });
+        });
+
+        main.querySelectorAll('[data-action="shift-month"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const [y, m] = uiState.calendarMonth.split('-').map(Number);
+            const d = new Date(y, m - 1 + Number(btn.dataset.delta), 1);
+            uiState.calendarMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            render();
+          });
+        });
+
+        main.querySelectorAll('[data-action="jump-date"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            uiState.activeDate = btn.dataset.date;
+            uiState.currentMonday = getMondayOf(btn.dataset.date);
+            uiState.activeTab = 'week';
+            uiState.viewMode = 'week';
+            render();
+          });
+        });
+
+        main.querySelectorAll('[data-action="open-commitment-modal"]').forEach(btn => {
+          btn.addEventListener('click', () => openCommitmentModal(btn.dataset.commitmentId || null));
+        });
+
+        main.querySelectorAll('[data-action="toggle-archive-commitment"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const c = appData.commitments.find(item => item.id === btn.dataset.commitmentId);
+            if (!c) return;
+            c.archived = !c.archived;
+            persist();
+            showToast(c.archived ? '已归档承诺' : '已恢复承诺');
+            render();
+          });
+        });
+
+        // 窄屏子标签切换（保持一屏不滚动）
+        main.querySelectorAll('[data-action="set-review-subtab"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            uiState.reviewSubTab = btn.dataset.subtab;
+            render();
+          });
+        });
+
+        main.querySelectorAll('[data-action="set-me-subtab"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            uiState.meSubTab = btn.dataset.subtab;
+            render();
+          });
+        });
+
+        const btnRollover = document.getElementById('btnRunRollover');
+        if (btnRollover) {
+          btnRollover.addEventListener('click', () => {
+            const checkedIds = Array.from(document.querySelectorAll('.rollover-checkbox:checked')).map(el => el.value);
+            if (checkedIds.length === 0) {
+              showToast('请先勾选需要结转的任务');
+              return;
+            }
+            const nextMonday = addDays(uiState.currentMonday, 7);
+            const nextWeekId = getWeekIdFromMonday(nextMonday);
+            ensureWeek(nextMonday);
+            const currWeekShort = `W${getISOWeekNumber(uiState.currentMonday)}`;
+
+            checkedIds.forEach(id => {
+              const src = appData.tasks.find(t => t.id === id);
+              if (!src) return;
+              src.status = 'migrated';
+              appData.tasks.push({
+                id: genId('t'),
+                weekId: nextWeekId,
+                commitmentId: src.commitmentId,
+                laneIndex: src.laneIndex || 0,
+                date: nextMonday,
+                title: src.title,
+                priorityTag: src.priorityTag || '',
+                status: 'todo',
+                progressNote: src.progressNote || '',
+                metricValue: src.metricValue,
+                carryOverFromWeek: currWeekShort,
+                rolloverCount: (src.rolloverCount || 0) + 1,
+                source: 'manual'
+              });
+            });
+            persist();
+            uiState.currentMonday = nextMonday;
+            uiState.activeDate = nextMonday;
+            uiState.activeTab = 'week';
+            showToast(`已将 ${checkedIds.length} 项任务结转至 ${nextWeekId}`);
+            render();
+          });
+        }
+
+        const btnGenDraft = document.getElementById('btnGenReviewDraft');
+        if (btnGenDraft) {
+          btnGenDraft.addEventListener('click', () => {
+            const weekId = getWeekIdFromMonday(uiState.currentMonday);
+            const weekTasks = appData.tasks.filter(t => t.weekId === weekId);
+            const doneList = weekTasks.filter(t => t.status === 'done');
+            const stuckList = weekTasks.filter(t => (t.rolloverCount || 0) >= 2);
+            const draft = [
+              `【${formatWeekRangeTitle(uiState.currentMonday)} 复盘摘要】`,
+              `1. 本周共完成 ${doneList.length} / ${weekTasks.length} 项承诺任务。`,
+              doneList.length ? `2. 主要成果：${doneList.slice(0, 3).map(t => t.title).join('；')}。` : '2. 主要成果：待补充。',
+              stuckList.length ? `3. 高频顺延提醒：${stuckList.map(t => `${t.title}(顺延${t.rolloverCount}次)`).join('、')}。` : '3. 无高频顺延项，节奏健康。',
+              `4. 下周核心聚焦：`
+            ].join('\n');
+            document.getElementById('reviewSummaryInput').value = draft;
+            showToast('已生成周复盘草稿');
+          });
+        }
+
+        const btnSaveReview = document.getElementById('btnSaveReview');
+        if (btnSaveReview) {
+          btnSaveReview.addEventListener('click', () => {
+            const week = ensureWeek(uiState.currentMonday);
+            week.reviewSummary = document.getElementById('reviewSummaryInput').value;
+            persist();
+            showToast('周复盘已保存');
+          });
+        }
+
+        const btnSaveDrive = document.getElementById('btnSaveDriveConfig');
+        if (btnSaveDrive) {
+          btnSaveDrive.addEventListener('click', () => {
+            appData.driveConfig = {
+              clientId: document.getElementById('driveClientId').value.trim(),
+              folderName: document.getElementById('driveFolderName').value.trim() || 'WeekGrid',
+              fileName: document.getElementById('driveFileName').value.trim() || 'weekgrid-data.json',
+              autoSync: document.getElementById('driveAutoSync').checked,
+              lastSyncedAt: appData.driveConfig ? appData.driveConfig.lastSyncedAt : ''
+            };
+            persist();
+            showToast('Google Drive 同步配置已保存');
+            driveScheduleSync();
+            render();
+          });
+        }
+
+        const btnTriggerSync = document.getElementById('btnTriggerDriveSync');
+        if (btnTriggerSync) {
+          btnTriggerSync.addEventListener('click', () => { driveSyncNow(true); });
+        }
+
+        const btnExport = document.getElementById('btnExportJson');
+        if (btnExport) {
+          btnExport.addEventListener('click', () => {
+            const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `weekgrid-backup-${uiState.activeDate}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('已导出 JSON 备份');
+          });
+        }
+
+        const btnImport = document.getElementById('btnImportJson');
+        if (btnImport) {
+          btnImport.addEventListener('click', () => document.getElementById('importJsonInput').click());
+        }
+
+        const btnReset = document.getElementById('btnResetDemo');
+        if (btnReset) {
+          btnReset.addEventListener('click', () => {
+            openConfirmModal(
+              '重置演示数据',
+              '这将恢复到 W46 初始手账示例数据，覆盖当前本地改动。确定继续吗？',
+              () => {
+                appData = createDefaultData();
+                uiState.currentMonday = '2026-11-09';
+                uiState.activeDate = '2026-11-12';
+                persist();
+                showToast('已恢复 W46 演示数据');
+                render();
+              }
+            );
+          });
+        }
+      }
+
+      document.getElementById('btnPrevWeek').addEventListener('click', () => {
+        uiState.currentMonday = addDays(uiState.currentMonday, -7);
+        uiState.activeDate = addDays(uiState.activeDate, -7);
+        ensureWeek(uiState.currentMonday);
+        render();
+      });
+
+      document.getElementById('btnNextWeek').addEventListener('click', () => {
+        uiState.currentMonday = addDays(uiState.currentMonday, 7);
+        uiState.activeDate = addDays(uiState.activeDate, 7);
+        ensureWeek(uiState.currentMonday);
+        render();
+      });
+
+      document.getElementById('btnToggleLock').addEventListener('click', () => {
+        const week = ensureWeek(uiState.currentMonday);
+        week.isLocked = !week.isLocked;
+        persist();
+        showToast(week.isLocked ? '已锁定本周承诺 🔒' : '已解锁本周承诺');
+        render();
+      });
+
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          uiState.viewMode = btn.dataset.view;
+          render();
+        });
+      });
+
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          uiState.activeTab = btn.dataset.tab;
+          render();
+        });
+      });
+
+      document.getElementById('fabAddTask').addEventListener('click', () => {
+        openTaskModal({ date: uiState.activeDate });
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (!parsed.commitments || !parsed.tasks) throw new Error('格式无效');
+            appData = parsed;
+            persist();
+            showToast('已成功恢复备份数据');
+            render();
+          } catch (err) {
+            showToast('JSON 格式有误，导入失败');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      window.addEventListener('resize', () => {
+        if (typeof window._syncMatrixColumnWidths === 'function') {
+          window._syncMatrixColumnWidths();
+        }
+      });
+
+      // ===== Google Drive 自动同步（GIS + Drive API v3，仅 drive.file 权限）=====
+      let driveSuppressStamp = false;
+      let driveTokenClient = null;
+      let driveAccessToken = '';
+      let driveTokenExpiry = 0;
+      let driveFolderIdCache = '';
+      let driveFileIdCache = '';
+      let driveSyncTimer = null;
+      let driveSyncInFlight = false;
+      let driveSyncQueued = false;
+
+      function driveCfg() {
+        const raw = appData.driveConfig || {};
+        return {
+          clientId: raw.clientId || DRIVE_DEFAULT_CLIENT_ID,
+          folderName: raw.folderName || 'WeekGrid',
+          fileName: raw.fileName || 'weekgrid-data.json',
+          lastSyncedAt: raw.lastSyncedAt || '',
+          autoSync: !!raw.autoSync
+        };
+      }
+
+      function driveSetStatus(text) {
+        const el = document.getElementById('driveSyncStatus');
+        if (el) el.textContent = text;
+      }
+
+      function driveEscapeQuery(value) {
+        return String(value).replace(/'/g, "\\'");
+      }
+
+      function driveEnsureToken(interactive) {
+        return new Promise((resolve, reject) => {
+          const cfg = driveCfg();
+          if (!cfg.clientId) {
+            reject(new Error('请先填写你的 Google OAuth Client ID'));
+            return;
+          }
+          if (driveAccessToken && Date.now() < driveTokenExpiry - 60000) {
+            resolve(driveAccessToken);
+            return;
+          }
+          if (!window.google || !google.accounts || !google.accounts.oauth2) {
+            reject(new Error('Google 授权组件尚未加载完成，请稍后再试'));
+            return;
+          }
+          if (!driveTokenClient) {
+            driveTokenClient = google.accounts.oauth2.initTokenClient({
+              client_id: cfg.clientId,
+              scope: 'https://www.googleapis.com/auth/drive.file',
+              callback: (resp) => {
+                if (resp && resp.access_token) {
+                  driveAccessToken = resp.access_token;
+                  driveTokenExpiry = Date.now() + (resp.expires_in || 3600) * 1000;
+                  resolve(driveAccessToken);
+                } else {
+                  reject(new Error('未获得 Google 授权'));
+                }
+              },
+              error_callback: (err) => {
+                reject(new Error('Google 授权失败：' + (err && err.type ? err.type : 'unknown')));
+              }
+            });
+          }
+          driveTokenClient.requestAccessToken({ prompt: interactive ? 'consent' : '' });
+        });
+      }
+
+      async function driveApi(url, options) {
+        const opts = options || {};
+        opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + driveAccessToken });
+        const resp = await fetch(url, opts);
+        if (resp.status === 401) {
+          driveAccessToken = '';
+          driveTokenExpiry = 0;
+          throw new Error('Google 授权已过期，请再点一次立即同步');
+        }
+        if (!resp.ok) {
+          throw new Error('Drive 接口返回 ' + resp.status);
+        }
+        return resp;
+      }
+
+      async function driveFindFolderId() {
+        if (driveFolderIdCache) return driveFolderIdCache;
+        const cfg = driveCfg();
+        const q = encodeURIComponent(`name='${driveEscapeQuery(cfg.folderName)}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+        const resp = await driveApi(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&spaces=drive`);
+        const data = await resp.json();
+        if (data.files && data.files.length) {
+          driveFolderIdCache = data.files[0].id;
+          return driveFolderIdCache;
+        }
+        const createResp = await driveApi('https://www.googleapis.com/drive/v3/files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: cfg.folderName, mimeType: 'application/vnd.google-apps.folder' })
+        });
+        const folder = await createResp.json();
+        driveFolderIdCache = folder.id;
+        return driveFolderIdCache;
+      }
+
+      async function driveFindFileId(folderId) {
+        if (driveFileIdCache) return driveFileIdCache;
+        const cfg = driveCfg();
+        const q = encodeURIComponent(`name='${driveEscapeQuery(cfg.fileName)}' and '${folderId}' in parents and trashed=false`);
+        const resp = await driveApi(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&spaces=drive`);
+        const data = await resp.json();
+        if (data.files && data.files.length) {
+          driveFileIdCache = data.files[0].id;
+        }
+        return driveFileIdCache;
+      }
+
+      async function driveDownload(fileId) {
+        const resp = await driveApi(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
+        return resp.json();
+      }
+
+      async function driveUpload(folderId, fileId) {
+        const cfg = driveCfg();
+        const payload = Object.assign({}, appData, { updatedAt: appData.updatedAt || new Date().toISOString() });
+        const content = JSON.stringify(payload, null, 2);
+        if (fileId) {
+          await driveApi(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: content
+          });
+          return fileId;
+        }
+        const boundary = 'weekgrid_drive_boundary';
+        const metadata = { name: cfg.fileName, parents: [folderId], mimeType: 'application/json' };
+        const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n--${boundary}--`;
+        const resp = await driveApi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+          method: 'POST',
+          headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+          body
+        });
+        const created = await resp.json();
+        driveFileIdCache = created.id;
+        return created.id;
+      }
+
+      function driveApplyRemote(remote) {
+        if (!remote || !remote.commitments || !remote.tasks) {
+          throw new Error('云端文件格式无效');
+        }
+        driveSuppressStamp = true;
+        appData = remote;
+        if (!appData.driveConfig) appData.driveConfig = driveCfg();
+        persist();
+        driveSuppressStamp = false;
+        render();
+      }
+
+      async function driveSyncNow(interactive) {
+        const cfg = driveCfg();
+        if (!cfg.clientId) {
+          if (interactive) showToast('请先填写你的 Google OAuth Client ID');
+          return;
+        }
+        if (driveSyncInFlight) {
+          driveSyncQueued = true;
+          return;
+        }
+        driveSyncInFlight = true;
+        driveSetStatus('正在同步到 Google Drive…');
+        try {
+          await driveEnsureToken(interactive);
+          const folderId = await driveFindFolderId();
+          const fileId = await driveFindFileId(folderId);
+          const localTs = appData.updatedAt || '';
+          if (fileId) {
+            const remote = await driveDownload(fileId);
+            const remoteTs = (remote && remote.updatedAt) || '';
+            if (remoteTs && remoteTs > localTs) {
+              driveApplyRemote(remote);
+              appData.driveConfig.lastSyncedAt = new Date().toISOString();
+              safeWriteStorage(appData);
+              driveSetStatus('云端数据更新，已同步到本地 · ' + new Date().toLocaleTimeString());
+              if (interactive) showToast('已从云盘拉取最新数据');
+              return;
+            }
+          }
+          await driveUpload(folderId, fileId);
+          appData.driveConfig.lastSyncedAt = new Date().toISOString();
+          safeWriteStorage(appData);
+          driveSetStatus('同步完成 · ' + new Date().toLocaleTimeString());
+          if (interactive) showToast('已同步到 Google Drive');
+        } catch (err) {
+          driveSetStatus('同步未完成：' + err.message);
+          if (interactive) showToast('同步失败：' + err.message);
+        } finally {
+          driveSyncInFlight = false;
+          if (driveSyncQueued) {
+            driveSyncQueued = false;
+            driveScheduleSync();
+          }
+        }
+      }
+
+      function driveScheduleSync() {
+        const cfg = driveCfg();
+        if (!cfg.autoSync || !cfg.clientId) return;
+        if (driveSyncTimer) clearTimeout(driveSyncTimer);
+        driveSyncTimer = setTimeout(() => { driveSyncNow(false); }, 4000);
+      }
+
+      // 初始渲染
+      render();
+
+      // 页面打开时若已开启自动同步，静默尝试一次云端对齐（云端更新则拉到本地）
+      if (driveCfg().autoSync && driveCfg().clientId) {
+        setTimeout(() => { driveSyncNow(false); }, 1500);
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>
